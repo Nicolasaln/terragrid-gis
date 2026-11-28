@@ -1,0 +1,976 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+<meta property="og:title" content="TerraGrid Data Studio — GIS Converter &amp; Coordinate Auto-Fixer" />
+<meta property="og:description" content="Convert and clean Excel CSV, KML, GPX, and WKT into validated GeoJSON, fix swapped Lat/Lng &amp; DMS coordinates, tag territory polygons, and geocode addresses." />
+<meta property="og:image" content="https://nicolasaln.github.io/terragrid-gis/assets/terragrid-wordmark-dark.png" />
+<title>TerraGrid Data Studio â€” GIS Converter, Coordinate Auto-Fixer &amp; Territory Tagger</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  .dark-map-tiles { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%); }
+  :root {
+    --bg: #0b1120;
+    --panel: rgba(15, 23, 42, 0.96);
+    --card: #111c33;
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #ef4444;
+    --indigo: #818cf8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  .app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+  header {
+    min-height: 60px; flex-shrink: 0; background: #0f172a;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 16px; gap: 10px; z-index: 1200;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 0; }
+  .logo-mark {
+    width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; display: block;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.30);
+  }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.2px; white-space: nowrap; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+
+  .mode-switch {
+    display: flex; background: #020617; border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px; gap: 3px; flex-shrink: 0;
+  }
+  .mode-btn {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 6px 11px; border-radius: 7px; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all .16s ease; white-space: nowrap;
+  }
+  .mode-btn.active {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9); color: #ffffff;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.35);
+  }
+
+  .header-actions { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
+  .btn {
+    border: 1px solid var(--border); background: #1e293b; color: var(--text);
+    padding: 7px 11px; border-radius: 8px; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: all .15s; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent); background: #263449; }
+  .btn-primary {
+    background: linear-gradient(135deg, #10b981, #059669); border-color: #34d399; color: #022c22; font-weight: 800;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-indigo {
+    background: rgba(129, 140, 248, 0.16); border-color: rgba(129, 140, 248, 0.5); color: #c7d2fe;
+  }
+  @media (max-width: 1320px) {
+    .brand small { display: none; }
+  }
+  @media (max-width: 1080px) {
+    header { flex-wrap: wrap; }
+    aside { width: 320px; }
+  }
+
+  .main { display: flex; flex: 1; min-height: 0; position: relative; }
+
+  aside {
+    width: 420px; flex-shrink: 0; background: var(--panel);
+    border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    overflow: hidden; z-index: 1000;
+  }
+  .side-scroll { flex: 1; overflow-y: auto; padding: 13px; display: flex; flex-direction: column; gap: 11px; }
+  .side-scroll::-webkit-scrollbar { width: 6px; }
+  .side-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .kpi {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 5px; text-align: center;
+  }
+  .kpi strong { font-size: 16px; font-weight: 900; display: block; line-height: 1.15; }
+  .kpi span { font-size: 9.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.35px; }
+
+  .panel-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 11px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .box-title {
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.55px;
+    color: var(--muted); display: flex; justify-content: space-between; align-items: center;
+  }
+  textarea {
+    width: 100%; background: #020617; border: 1px solid var(--border); color: #e2e8f0;
+    border-radius: 8px; padding: 8px 10px; font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; line-height: 1.45; resize: vertical; outline: none;
+  }
+  textarea:focus, select:focus, input:focus { border-color: var(--accent); }
+  select, input[type="text"] {
+    width: 100%; background: #020617; border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 7px 9px; font-size: 12px; outline: none;
+  }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sbtn {
+    flex: 1; min-width: 78px; border: 1px solid var(--border); background: #0f172a; color: #e2e8f0;
+    border-radius: 8px; padding: 7px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center;
+  }
+  .sbtn:hover { border-color: var(--accent); background: #172554; }
+  .sbtn.emerald { background: rgba(16, 185, 129, 0.18); border-color: rgba(52, 211, 153, 0.5); color: #6ee7b7; }
+  .sbtn.amber { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.5); color: #fde68a; }
+  .sbtn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: #ffffff; }
+
+  .audit-list { display: flex; flex-direction: column; gap: 6px; }
+  .row-card {
+    background: #0b1529; border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 10px; cursor: pointer; transition: all .14s;
+  }
+  .row-card:hover, .row-card.selected { border-color: var(--accent); background: #132240; }
+  .row-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 3px; }
+  .row-name { font-size: 12.5px; font-weight: 700; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag {
+    font-size: 9.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+    text-transform: uppercase; white-space: nowrap; flex-shrink: 0;
+  }
+  .t-clean { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.42); }
+  .t-fix { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+  .t-fixed { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+  .t-err { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.45); }
+  .row-meta { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+
+  .map-wrap { flex: 1; position: relative; min-width: 0; }
+  #map { width: 100%; height: 100%; background: #09101f; }
+
+  .floating-bar {
+    position: absolute; top: 12px; right: 12px; z-index: 950;
+    width: 274px; background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 13px; padding: 10px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.48); display: flex; flex-direction: column; gap: 8px;
+  }
+  .zone-summary {
+    position: absolute; bottom: 16px; right: 12px; z-index: 950;
+    width: 300px; background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid rgba(56,189,248,0.4); border-radius: 13px; padding: 11px;
+    box-shadow: 0 12px 30px rgba(0,0,0,0.48);
+  }
+  .zone-summary h3 { margin: 0 0 8px; font-size: 12.5px; color: var(--accent); display: flex; justify-content: space-between; }
+  .zone-row {
+    display: flex; justify-content: space-between; align-items: center; font-size: 11.5px;
+    padding: 5px 8px; background: #020617; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 5px;
+  }
+
+  .map-legend {
+    position: absolute; bottom: 16px; left: 12px; z-index: 900;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; font-size: 11px; display: flex; gap: 11px; align-items: center;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #10b981; color: #022c22; font-weight: 800; font-size: 12.5px;
+    padding: 9px 18px; border-radius: 999px; z-index: 2500; display: none;
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
+  }
+  .toast.show { display: block; }
+  .leaflet-popup-content-wrapper { background: #0f172a; color: #f1f5f9; border: 1px solid rgba(56,189,248,.4); border-radius: 10px; }
+  .leaflet-popup-tip { background: #0f172a; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <img class="logo-mark" src="./assets/terragrid-logo.svg" alt="TerraGrid GIS Logo" width="38" height="38" />
+      <div>
+        <h1>TerraGrid <span style="color:var(--accent)">Data Studio</span></h1>
+        <small>CSV Â· KML Â· GPX Â· WKT â†’ Clean GeoJSON Â· Coordinate Fixer &amp; Territory Tagger</small>
+      </div>
+    </div>
+
+    <div class="mode-switch">
+      <button id="tabCleaner" class="mode-btn active" onclick="switchTab('cleaner')">ðŸ”§ Cleaner &amp; Converter</button>
+      <button id="tabTerritory" class="mode-btn" onclick="switchTab('territory')">ðŸ—ºï¸ Territory Tagger</button>
+      <button id="tabGeocoder" class="mode-btn" onclick="switchTab('geocoder')">ðŸ“ Address Geocoder</button>
+    </div>
+
+    <div class="header-actions">
+      <a class="btn" href="./index.html">â† Map Showcase</a>
+      <button class="btn btn-primary" onclick="exportFormat('geojson')">â¬‡ Export Clean GeoJSON</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside>
+      <div class="side-scroll">
+        <!-- Data Health KPIs -->
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <!-- TAB 1: Cleaner & Converter -->
+        <div id="paneCleaner" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="panel-box">
+            <div class="box-title">
+              <span>1. Input Spatial Data (Upload or Paste)</span>
+              <span style="color:var(--accent);font-size:10px;">CSVÂ·KMLÂ·GPXÂ·WKT</span>
+            </div>
+            <input id="fileInput" type="file" accept=".csv,.tsv,.txt,.geojson,.json,.kml,.gpx,.wkt" style="font-size:11px;color:var(--muted)" />
+            <textarea id="pasteBox" rows="5" placeholder="Paste Excel/CSV rows, GeoJSON, KML, GPX, or WKT POINT(lng lat)..."></textarea>
+            <div class="btn-row">
+              <button id="btnParsePaste" class="sbtn active" onclick="loadFromPaste()">â–¶ Parse &amp; Audit</button>
+              <button id="btnResetSample" class="sbtn" onclick="loadMessySample()">â†º Messy Client Sample</button>
+            </div>
+          </div>
+
+          <div class="panel-box">
+            <div class="box-title"><span>2. Coordinate Auto-Fix &amp; Clean</span></div>
+            <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.45;">
+              Fixes <b>swapped Lat/Lng</b>, converts <b>DMS (Â° ' ")</b> to decimal WGS84, removes exact duplicates, and isolates corrupt rows.
+            </p>
+            <button id="btnAutoFix" class="btn btn-primary" style="width:100%;justify-content:center;" onclick="runAutoFix()">âš¡ Auto-Fix All Coordinates &amp; Deduplicate</button>
+          </div>
+
+          <div class="panel-box">
+            <div class="box-title"><span>3. Multi-Format Export (Client Deliverables)</span></div>
+            <div class="btn-row">
+              <button class="sbtn emerald" onclick="exportFormat('geojson')">â¬‡ .geojson</button>
+              <button class="sbtn emerald" onclick="exportFormat('kml')">â¬‡ .kml</button>
+              <button class="sbtn emerald" onclick="exportFormat('csv')">â¬‡ .csv</button>
+              <button class="sbtn emerald" onclick="exportFormat('gpx')">â¬‡ .gpx</button>
+            </div>
+            <button class="sbtn" onclick="copyGeoJSON()">ðŸ“‹ Copy Validated GeoJSON to Clipboard</button>
+          </div>
+        </div>
+
+        <!-- TAB 2: Territory Tagger (Ray-Casting PiP) -->
+        <div id="paneTerritory" style="display:none;flex-direction:column;gap:10px;">
+          <div class="panel-box">
+            <div class="box-title"><span>Point-in-Polygon Territory Engine</span></div>
+            <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.45;">
+              Matches every valid coordinate against polygon boundaries using spherical ray-casting, tagging each record for CRM / Excel / GeoJSON delivery.
+            </p>
+            <button id="btnRunPiP" class="btn btn-primary" style="width:100%;justify-content:center;" onclick="runTerritoryTagging()">ðŸ·ï¸ Tag All Points by Territory Zone</button>
+            <div class="btn-row">
+              <button id="btnDrawZone" class="sbtn amber" onclick="toggleDrawZone()">âœï¸ Draw Custom Zone</button>
+              <button class="sbtn" onclick="resetZones()">â†º Reset 3 Bali Zones</button>
+            </div>
+            <input id="zoneUpload" type="file" accept=".geojson,.json,.kml" style="font-size:11px;color:var(--muted)" />
+            <div id="drawHint" style="display:none;font-size:11px;color:#fde68a;background:#020617;padding:7px;border-radius:7px;border:1px solid rgba(245,158,11,0.4);">
+              Click 3+ corners on the map to create a custom territory polygon, then click <b>Finish Zone</b>.
+              <div class="btn-row" style="margin-top:6px;">
+                <button class="sbtn emerald" onclick="finishDrawZone()">âœ“ Finish Zone</button>
+                <button class="sbtn" onclick="cancelDrawZone()">âœ• Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Free Address Geocoder -->
+        <div id="paneGeocoder" style="display:none;flex-direction:column;gap:10px;">
+          <div class="panel-box">
+            <div class="box-title">
+              <span>Free Address â†’ Lat/Lng Geocoder</span>
+              <span style="color:#34d399;font-size:10px;">OSM NOMINATIM</span>
+            </div>
+            <p style="margin:0;font-size:11.5px;color:var(--muted);line-height:1.45;">
+              Enter up to 10 street addresses (1 per line). Converts text locations to WGS84 coordinates with zero paid Google Maps billing:
+            </p>
+            <textarea id="addrBox" rows="5">Pantai Berawa, Canggu, Bali
+Garuda Wisnu Kencana, Uluwatu, Bali
+Sanur Beach, Denpasar, Bali</textarea>
+            <button id="btnGeocode" class="btn btn-primary" style="width:100%;justify-content:center;" onclick="geocodeAddresses()">ðŸ“ Geocode &amp; Append to Dataset</button>
+            <div id="geoStatus" style="font-size:11px;color:#7dd3fc;"></div>
+          </div>
+        </div>
+
+        <!-- Audit Row Table (Shared Across Modes) -->
+        <div class="panel-box" style="padding:10px;">
+          <div class="box-title">
+            <span>Feature &amp; Coordinate Audit List</span>
+            <span id="rowCountLbl" style="color:var(--accent)">0 rows</span>
+          </div>
+          <div class="audit-list" id="auditList"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="map-wrap">
+      <div id="map"></div>
+
+      <div class="floating-bar">
+        <div class="box-title"><span>Basemap &amp; Overlay Controls</span></div>
+        <select id="basemapSelect" onchange="setBasemap(this.value)">
+          <option value="light">ðŸ—ºï¸ Esri Clean Street Map (Light)</option>
+          <option value="satellite">ðŸ›°ï¸ Esri World Imagery (Satellite)</option>
+          <option value="topo">â›°ï¸ Esri Topographic &amp; Contours</option>
+          <option value="dark">ðŸŒ‘ Dark Telemetry (Night GIS)</option>
+          <option value="osm">ðŸ§­ OpenStreetMap Standard</option>
+        </select>
+        <label style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:#cbd5e1;cursor:pointer;">
+          <input id="chkZones" type="checkbox" checked onchange="renderMap()" /> Show Territory Polygons on Map
+        </label>
+      </div>
+
+      <div class="zone-summary" id="zoneSummary"></div>
+      <div class="map-legend">
+        <span><i class="dot" style="background:#10b981"></i>Clean</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Needs Auto-Fix</span>
+        <span><i class="dot" style="background:#38bdf8"></i>Auto-Fixed</span>
+        <span><i class="dot" style="background:#ef4444"></i>Unmapped</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const SAMPLE_MESSY_CSV = `name,category,lat,lng,city,notes
+Canggu Flagship Villa,Real Estate,-8.647800,115.138500,Canggu,Clean WGS84 plot
+Seminyak Corner Retail,Store,-8.686900,115.163600,Seminyak,Main boutique site
+Uluwatu Cliffside Plot A,Real Estate,-8.829100,115.084900,Uluwatu,Oceanfront boundary
+Jimbaran Bay Depot,Logistics,-8.789200,115.161800,Jimbaran,South fulfillment hub
+Sanur Beach Clinic,Clinic,-8.693400,115.262300,Sanur,East Bali branch
+Denpasar Logistics Hub,Logistics,-8.670500,115.212600,Denpasar,Central dispatch
+Nusa Dua Resort Site,Real Estate,-8.800500,115.231400,Nusa Dua,Tourism corridor
+Pererenan Yoga Studio,Retail,-8.636100,115.125700,Canggu,Boutique wellness
+Berawa Swapped Pin,Store,115.141200,-8.659500,Canggu,Lat/Lng swapped by client
+Pecatu Swapped Parcel,Real Estate,115.102500,-8.815200,Uluwatu,Lat/Lng swapped by client
+Padang Padang DMS Lot,Real Estate,8Â°48'42"S,115Â°06'14"E,Uluwatu,Raw DMS degree string
+Kuta North DMS Hub,Logistics,8Â°40'24"S,115Â°10'21"E,Kuta,Raw DMS survey string
+Canggu Flagship Villa,Real Estate,-8.647800,115.138500,Canggu,Exact duplicate row
+Pending Survey Plot Z,Real Estate,TBD,N/A,Bali,Ungeocoded placeholder`;
+
+const DEFAULT_ZONES = [
+  {
+    id: 'ZONE-A', name: 'Zone A Â· Canggu & Seminyak', color: '#38bdf8',
+    ring: [[-8.615, 115.105], [-8.615, 115.182], [-8.705, 115.182], [-8.705, 115.105]]
+  },
+  {
+    id: 'ZONE-B', name: 'Zone B Â· Kuta, Denpasar & Sanur', color: '#10b981',
+    ring: [[-8.645, 115.184], [-8.645, 115.285], [-8.745, 115.285], [-8.745, 115.150]]
+  },
+  {
+    id: 'ZONE-C', name: 'Zone C Â· Jimbaran, Uluwatu & Nusa Dua', color: '#f59e0b',
+    ring: [[-8.768, 115.065], [-8.768, 115.255], [-8.862, 115.255], [-8.862, 115.065]]
+  }
+];
+
+let records = [];
+let zones = JSON.parse(JSON.stringify(DEFAULT_ZONES));
+let activeTab = 'cleaner';
+let selectedId = null;
+let drawActive = false;
+let drawPoints = [];
+
+const map = L.map('map', { zoomControl: true }).setView([-8.742, 115.168], 11);
+const BASEMAPS = {
+  light: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles Â© Esri', maxZoom: 19 }),
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Imagery Â© Esri', maxZoom: 19 }),
+  topo: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Topo Â© Esri', maxZoom: 19 }),
+  dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { attribution: 'Tiles Â© Esri', maxZoom: 19, className: 'dark-map-tiles' }),
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: 'Â© OpenStreetMap', maxZoom: 19 })
+};
+let currentBase = BASEMAPS.light.addTo(map);
+const zoneLayer = L.layerGroup().addTo(map);
+const markerLayer = L.layerGroup().addTo(map);
+const drawLayer = L.layerGroup().addTo(map);
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+function setBasemap(key) {
+  if (currentBase) map.removeLayer(currentBase);
+  currentBase = BASEMAPS[key] || BASEMAPS.light;
+  currentBase.addTo(map);
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.getElementById('tabCleaner').classList.toggle('active', tab === 'cleaner');
+  document.getElementById('tabTerritory').classList.toggle('active', tab === 'territory');
+  document.getElementById('tabGeocoder').classList.toggle('active', tab === 'geocoder');
+  document.getElementById('paneCleaner').style.display = tab === 'cleaner' ? 'flex' : 'none';
+  document.getElementById('paneTerritory').style.display = tab === 'territory' ? 'flex' : 'none';
+  document.getElementById('paneGeocoder').style.display = tab === 'geocoder' ? 'flex' : 'none';
+  if (tab === 'territory') document.getElementById('chkZones').checked = true;
+  renderMap();
+}
+
+// Parse DMS coordinate strings like 8Â°48'42"S or 115Â°06'14.2"E
+function parseDMS(val) {
+  if (typeof val === 'number' && !Number.isNaN(val)) return { val, isDms: false };
+  const s = String(val || '').trim();
+  if (/^[+-]?\d+(\.\d+)?$/.test(s)) return { val: parseFloat(s), isDms: false };
+  const m = s.match(/^([+-]?\d+(?:\.\d+)?)\s*[Â°Âºd]\s*(\d+(?:\.\d+)?)?\s*['â€²m]?\s*(\d+(?:\.\d+)?)?\s*["â€³s]?\s*([NSEWnsew])?$/i);
+  if (!m) return { val: NaN, isDms: false };
+  const deg = Math.abs(parseFloat(m[1]));
+  const min = m[2] ? parseFloat(m[2]) : 0;
+  const sec = m[3] ? parseFloat(m[3]) : 0;
+  let dec = deg + min / 60 + sec / 3600;
+  const hemi = (m[4] || '').toUpperCase();
+  if (hemi === 'S' || hemi === 'W' || String(m[1]).startsWith('-')) dec = -dec;
+  return { val: Number(dec.toFixed(6)), isDms: true };
+}
+
+function splitDelimitedLine(line, delim) {
+  const out = []; let cur = ''; let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"' && !inQ && cur.length === 0) { inQ = true; continue; }
+    if (ch === '"' && inQ) {
+      if (line[i + 1] === '"') { cur += '"'; i++; continue; }
+      if (i + 1 === line.length || line[i + 1] === delim) { inQ = false; continue; }
+    }
+    if (ch === delim && !inQ) { out.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function auditRecord(rawLat, rawLng, seenKeys, name) {
+  const p1 = parseDMS(rawLat);
+  const p2 = parseDMS(rawLng);
+  let issue = 'CLEAN';
+  let note = 'Valid WGS84';
+  let lat = p1.val;
+  let lng = p2.val;
+
+  if (Number.isNaN(lat) || Number.isNaN(lng)) {
+    return { lat: null, lng: null, status: 'ERROR', issue: 'INVALID_COORD', note: `Unparseable (${rawLat}, ${rawLng})` };
+  }
+
+  // Detect swapped coordinates (|lat| > 90 and |lng| <= 90)
+  if (Math.abs(lat) > 90 && Math.abs(lng) <= 90) {
+    return { lat, lng, status: 'NEEDS_FIX', issue: 'SWAPPED_LAT_LNG', note: `Swapped axes (${lat}, ${lng})` };
+  }
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return { lat: null, lng: null, status: 'ERROR', issue: 'OUT_OF_RANGE', note: `Out of WGS84 range (${lat}, ${lng})` };
+  }
+  if (p1.isDms || p2.isDms) {
+    return { lat, lng, status: 'NEEDS_FIX', issue: 'DMS_STRING', note: `Raw DMS (${rawLat}, ${rawLng})` };
+  }
+
+  const key = `${String(name).toLowerCase()}|${lat.toFixed(4)}|${lng.toFixed(4)}`;
+  if (seenKeys.has(key)) {
+    return { lat, lng, status: 'ERROR', issue: 'DUPLICATE_ROW', note: 'Duplicate coordinate/name' };
+  }
+  seenKeys.add(key);
+  return { lat, lng, status: 'CLEAN', issue, note };
+}
+
+function ingestRows(rows) {
+  const seen = new Set();
+  records = rows.map((r, idx) => {
+    const name = r.name || r.title || `Feature #${idx + 1}`;
+    const aud = auditRecord(r.rawLat, r.rawLng, seen, name);
+    return {
+      id: `REC-${idx + 1}`,
+      name,
+      category: r.category || 'Point',
+      city: r.city || '',
+      notes: r.notes || '',
+      rawLat: String(r.rawLat ?? ''),
+      rawLng: String(r.rawLng ?? ''),
+      lat: aud.lat,
+      lng: aud.lng,
+      status: aud.status,
+      issue: aud.issue,
+      note: aud.note,
+      zone: r.zone || 'Untagged'
+    };
+  });
+  selectedId = records.find((r) => r.lat !== null)?.id || null;
+  renderAll();
+  fitVisibleBounds();
+}
+
+function parseSpatialInput(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return [];
+
+  // GeoJSON
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const obj = JSON.parse(trimmed);
+    const feats = obj.type === 'FeatureCollection' ? obj.features : (obj.type === 'Feature' ? [obj] : []);
+    return feats.map((f, i) => {
+      let c = [NaN, NaN];
+      if (f.geometry?.type === 'Point') c = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+      else if (f.geometry?.type === 'Polygon') {
+        const ring = f.geometry.coordinates[0] || [];
+        if (ring.length) c = [ring.reduce((a, b) => a + b[1], 0) / ring.length, ring.reduce((a, b) => a + b[0], 0) / ring.length];
+      }
+      const p = f.properties || {};
+      return { name: p.name || p.title || `GeoJSON #${i + 1}`, category: p.category || f.geometry?.type || 'GeoJSON', city: p.city || '', notes: p.notes || '', rawLat: c[0], rawLng: c[1], zone: p.territory_zone || 'Untagged' };
+    });
+  }
+
+  // KML
+  if (trimmed.includes('<kml') || trimmed.includes('<Placemark')) {
+    const doc = new DOMParser().parseFromString(trimmed, 'text/xml');
+    const pms = Array.from(doc.querySelectorAll('Placemark'));
+    return pms.map((pm, i) => {
+      const name = pm.querySelector('name')?.textContent?.trim() || `KML #${i + 1}`;
+      const coordText = pm.querySelector('coordinates')?.textContent?.trim() || '';
+      const first = coordText.split(/\s+/)[0] || '';
+      const parts = first.split(',').map(Number);
+      return { name, category: 'KML Feature', city: '', notes: 'Imported KML', rawLat: parts[1], rawLng: parts[0] };
+    });
+  }
+
+  // GPX
+  if (trimmed.includes('<gpx') || trimmed.includes('<wpt')) {
+    const doc = new DOMParser().parseFromString(trimmed, 'text/xml');
+    const pts = Array.from(doc.querySelectorAll('wpt, trkpt'));
+    return pts.map((pt, i) => ({
+      name: pt.querySelector('name')?.textContent?.trim() || `Waypoint #${i + 1}`,
+      category: 'GPX Waypoint',
+      city: '',
+      notes: 'Imported GPX',
+      rawLat: pt.getAttribute('lat'),
+      rawLng: pt.getAttribute('lon')
+    }));
+  }
+
+  // WKT POINT(...)
+  if (/^\s*(POINT|MULTIPOINT|LINESTRING|POLYGON)\b/im.test(trimmed)) {
+    const lines = trimmed.split(/\r?\n/).filter((l) => l.trim());
+    return lines.map((line, i) => {
+      const m = line.match(/POINT\s*\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)/i);
+      if (m) return { name: `WKT Point #${i + 1}`, category: 'WKT', city: '', notes: line.trim(), rawLat: m[2], rawLng: m[1] };
+      const nums = line.match(/[+-]?\d+(?:\.\d+)?/g) || [];
+      return { name: `WKT Geom #${i + 1}`, category: 'WKT', city: '', notes: line.trim().slice(0, 48), rawLat: nums[1], rawLng: nums[0] };
+    });
+  }
+
+  // CSV / TSV
+  const lines = trimmed.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const delim = lines[0].includes('\t') ? '\t' : ',';
+  const hdr = splitDelimitedLine(lines[0], delim).map((h) => h.toLowerCase().replace(/^["']|["']$/g, ''));
+  const iLat = hdr.findIndex((h) => /^(lat|latitude|y)$/.test(h));
+  const iLng = hdr.findIndex((h) => /^(lng|lon|long|longitude|x)$/.test(h));
+  const iName = hdr.findIndex((h) => /^(name|title|label|lot|site)$/.test(h));
+  const iCat = hdr.findIndex((h) => /^(category|type|status|tag)$/.test(h));
+  const iCity = hdr.findIndex((h) => /^(city|region|area|district)$/.test(h));
+  const iNotes = hdr.findIndex((h) => /^(notes|note|desc|description)$/.test(h));
+
+  return lines.slice(1).map((line, idx) => {
+    const cols = splitDelimitedLine(line, delim);
+    return {
+      name: (iName >= 0 ? cols[iName] : cols[0]) || `Row #${idx + 1}`,
+      category: iCat >= 0 ? cols[iCat] : 'CSV Point',
+      city: iCity >= 0 ? cols[iCity] : '',
+      notes: iNotes >= 0 ? cols[iNotes] : '',
+      rawLat: iLat >= 0 ? cols[iLat] : cols[1],
+      rawLng: iLng >= 0 ? cols[iLng] : cols[2]
+    };
+  });
+}
+
+function loadFromPaste() {
+  try {
+    const txt = document.getElementById('pasteBox').value;
+    const rows = parseSpatialInput(txt);
+    if (!rows.length) { toast('No spatial rows detected.'); return; }
+    ingestRows(rows);
+    toast(`Audited ${rows.length} rows!`);
+  } catch (err) {
+    toast('Parse error: ' + err.message);
+  }
+}
+
+function loadMessySample() {
+  document.getElementById('pasteBox').value = SAMPLE_MESSY_CSV;
+  ingestRows(parseSpatialInput(SAMPLE_MESSY_CSV));
+}
+
+function runAutoFix() {
+  let fixedCount = 0;
+  let removedDupes = 0;
+  const seen = new Set();
+  const next = [];
+
+  for (const r of records) {
+    if (r.issue === 'DUPLICATE_ROW') { removedDupes++; continue; }
+    if (r.issue === 'SWAPPED_LAT_LNG') {
+      const pA = parseDMS(r.rawLng);
+      const pB = parseDMS(r.rawLat);
+      if (!Number.isNaN(pA.val) && !Number.isNaN(pB.val) && Math.abs(pA.val) <= 90 && Math.abs(pB.val) <= 180) {
+        r.lat = Number(pA.val.toFixed(6));
+        r.lng = Number(pB.val.toFixed(6));
+        r.status = 'FIXED';
+        r.issue = 'REPAIRED_SWAP';
+        r.note = `Swapped â†’ ${r.lat}, ${r.lng}`;
+        fixedCount++;
+      }
+    } else if (r.issue === 'DMS_STRING') {
+      r.status = 'FIXED';
+      r.issue = 'REPAIRED_DMS';
+      r.note = `DMS â†’ ${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}`;
+      fixedCount++;
+    }
+
+    if (r.lat !== null && r.lng !== null) {
+      const k = `${r.name.toLowerCase()}|${r.lat.toFixed(4)}|${r.lng.toFixed(4)}`;
+      if (seen.has(k)) { removedDupes++; continue; }
+      seen.add(k);
+    }
+    next.push(r);
+  }
+
+  records = next;
+  renderAll();
+  fitVisibleBounds();
+  toast(`Auto-Fixed ${fixedCount} rows Â· Removed ${removedDupes} duplicate`);
+  return { fixedCount, removedDupes, remaining: records.length };
+}
+
+// Ray-casting point-in-polygon
+function pointInRing(lat, lng, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1];
+    const xj = ring[j][0], yj = ring[j][1];
+    const intersect = ((yi > lng) !== (yj > lng)) && (lat < (xj - xi) * (lng - yi) / ((yj - yi) || 1e-12) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function runTerritoryTagging() {
+  let tagged = 0;
+  let outside = 0;
+  for (const r of records) {
+    if (r.lat === null || r.lng === null || r.issue === 'SWAPPED_LAT_LNG') {
+      r.zone = 'Unmapped';
+      continue;
+    }
+    const found = zones.find((z) => pointInRing(r.lat, r.lng, z.ring));
+    if (found) { r.zone = found.name; tagged++; }
+    else { r.zone = 'Outside Zones'; outside++; }
+  }
+  document.getElementById('chkZones').checked = true;
+  renderAll();
+  toast(`Tagged ${tagged} features (${outside} outside zones)`);
+  return { tagged, outside };
+}
+
+function toggleDrawZone() {
+  drawActive = !drawActive;
+  drawPoints = [];
+  drawLayer.clearLayers();
+  document.getElementById('drawHint').style.display = drawActive ? 'block' : 'none';
+  document.getElementById('btnDrawZone').classList.toggle('active', drawActive);
+}
+
+function finishDrawZone() {
+  if (drawPoints.length < 3) { toast('Click at least 3 corners first.'); return; }
+  const idNum = zones.length + 1;
+  zones.push({
+    id: `ZONE-CUSTOM-${idNum}`,
+    name: `Custom Zone #${idNum}`,
+    color: '#c084fc',
+    ring: drawPoints.map((p) => [p.lat, p.lng])
+  });
+  drawActive = false;
+  drawPoints = [];
+  drawLayer.clearLayers();
+  document.getElementById('drawHint').style.display = 'none';
+  document.getElementById('btnDrawZone').classList.remove('active');
+  runTerritoryTagging();
+}
+
+function cancelDrawZone() {
+  drawActive = false;
+  drawPoints = [];
+  drawLayer.clearLayers();
+  document.getElementById('drawHint').style.display = 'none';
+  document.getElementById('btnDrawZone').classList.remove('active');
+}
+
+function resetZones() {
+  zones = JSON.parse(JSON.stringify(DEFAULT_ZONES));
+  renderAll();
+  toast('Reset to 3 default Bali territory zones');
+}
+
+map.on('click', (e) => {
+  if (!drawActive) return;
+  drawPoints.push(e.latlng);
+  drawLayer.clearLayers();
+  drawPoints.forEach((pt) => L.circleMarker(pt, { radius: 5, color: '#facc15', fillOpacity: 1 }).addTo(drawLayer));
+  if (drawPoints.length >= 2) L.polyline(drawPoints, { color: '#c084fc', dashArray: '5,5' }).addTo(drawLayer);
+  if (drawPoints.length >= 3) L.polygon(drawPoints, { color: '#c084fc', fillOpacity: 0.16 }).addTo(drawLayer);
+});
+
+async function geocodeAddresses() {
+  const lines = document.getElementById('addrBox').value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 10);
+  if (!lines.length) { toast('Enter at least 1 address.'); return; }
+  const st = document.getElementById('geoStatus');
+  let added = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const q = lines[i];
+    st.textContent = `Geocoding (${i + 1}/${lines.length}): ${q}...`;
+    try {
+      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`, {
+        headers: { 'Accept': 'application/json' }
+      });
+      const data = await resp.json();
+      if (Array.isArray(data) && data.length) {
+        const hit = data[0];
+        const lat = Number(parseFloat(hit.lat).toFixed(6));
+        const lng = Number(parseFloat(hit.lon).toFixed(6));
+        records.push({
+          id: `GEO-${records.length + 1}`,
+          name: q.split(',')[0],
+          category: 'Geocoded Address',
+          city: q.split(',').slice(1).join(',').trim() || 'OSM',
+          notes: (hit.display_name || q).slice(0, 72),
+          rawLat: String(lat),
+          rawLng: String(lng),
+          lat, lng,
+          status: 'FIXED',
+          issue: 'OSM_GEOCODED',
+          note: `OSM â†’ ${lat}, ${lng}`,
+          zone: 'Untagged'
+        });
+        added++;
+      } else {
+        records.push({
+          id: `GEO-${records.length + 1}`,
+          name: q.split(',')[0],
+          category: 'Geocode Miss',
+          city: '',
+          notes: q,
+          rawLat: '', rawLng: '',
+          lat: null, lng: null,
+          status: 'ERROR',
+          issue: 'NOT_FOUND',
+          note: 'Address not found on OSM',
+          zone: 'Unmapped'
+        });
+      }
+    } catch (err) {
+      st.textContent = `Network blocked/failed on ${q}: ${err.message}`;
+    }
+    if (i < lines.length - 1) await new Promise((r) => setTimeout(r, 1100));
+  }
+
+  st.textContent = `Finished: ${added}/${lines.length} addresses geocoded cleanly.`;
+  renderAll();
+  fitVisibleBounds();
+  toast(`Geocoded ${added} addresses!`);
+}
+
+function getAuditCounts() {
+  const total = records.length;
+  const clean = records.filter((r) => r.status === 'CLEAN').length;
+  const fixedOrFix = records.filter((r) => r.status === 'FIXED' || r.status === 'NEEDS_FIX').length;
+  const errors = records.filter((r) => r.status === 'ERROR').length;
+  const needsFix = records.filter((r) => r.status === 'NEEDS_FIX').length;
+  return { total, clean, fixedOrFix, errors, needsFix };
+}
+
+function buildExportOutput(fmt) {
+  const valid = records.filter((r) => r.lat !== null && r.lng !== null && r.issue !== 'SWAPPED_LAT_LNG' && r.status !== 'ERROR');
+  if (fmt === 'geojson') {
+    return JSON.stringify({
+      type: 'FeatureCollection',
+      generator: 'TerraGrid Data Studio',
+      features: valid.map((r) => ({
+        type: 'Feature',
+        properties: { id: r.id, name: r.name, category: r.category, city: r.city, territory_zone: r.zone, status: r.status, notes: r.notes },
+        geometry: { type: 'Point', coordinates: [r.lng, r.lat] }
+      }))
+    }, null, 2);
+  }
+  if (fmt === 'csv') {
+    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    return ['id,name,category,lat,lng,territory_zone,city,notes']
+      .concat(valid.map((r) => [r.id, esc(r.name), esc(r.category), r.lat, r.lng, esc(r.zone), esc(r.city), esc(r.notes)].join(',')))
+      .join('\n');
+  }
+  if (fmt === 'kml') {
+    const escX = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const pms = valid.map((r) => `    <Placemark><name>${escX(r.name)}</name><description>${escX(r.category)} | ${escX(r.zone)} | ${escX(r.notes)}</description><Point><coordinates>${r.lng},${r.lat},0</coordinates></Point></Placemark>`).join('\n');
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n    <name>TerraGrid Clean Export</name>\n${pms}\n  </Document>\n</kml>`;
+  }
+  if (fmt === 'gpx') {
+    const escX = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const wpts = valid.map((r) => `  <wpt lat="${r.lat}" lon="${r.lng}"><name>${escX(r.name)}</name><desc>${escX(r.zone)}</desc></wpt>`).join('\n');
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="TerraGrid Data Studio">\n${wpts}\n</gpx>`;
+  }
+  return '';
+}
+
+function exportFormat(fmt) {
+  const content = buildExportOutput(fmt);
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `terragrid-clean.${fmt}`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast(`Downloaded terragrid-clean.${fmt}`);
+}
+
+function copyGeoJSON() {
+  navigator.clipboard.writeText(buildExportOutput('geojson'));
+  toast('Clean GeoJSON copied to clipboard!');
+}
+
+function pinSvg(color) {
+  return L.divIcon({
+    className: '',
+    html: `<svg width="26" height="34" viewBox="0 0 26 34"><path d="M13 1C6.4 1 1 6.4 1 13c0 9 12 20 12 20s12-11 12-20C25 6.4 19.6 1 13 1z" fill="${color}" stroke="#ffffff" stroke-width="2"/><circle cx="13" cy="13" r="4.5" fill="#020617"/></svg>`,
+    iconSize: [26, 34],
+    iconAnchor: [13, 34],
+    popupAnchor: [0, -30]
+  });
+}
+
+function renderAll() {
+  const c = getAuditCounts();
+  document.getElementById('kpiGrid').innerHTML = `
+    <div class="kpi"><strong style="color:var(--accent)">${c.total}</strong><span>Total Rows</span></div>
+    <div class="kpi"><strong style="color:var(--emerald)">${c.clean}</strong><span>Clean</span></div>
+    <div class="kpi"><strong style="color:var(--amber)">${c.fixedOrFix}</strong><span>${c.needsFix ? 'Fixable' : 'Repaired'}</span></div>
+    <div class="kpi"><strong style="color:var(--rose)">${c.errors}</strong><span>Dup / Err</span></div>`;
+
+  document.getElementById('rowCountLbl').textContent = `${records.length} rows`;
+  document.getElementById('auditList').innerHTML = records.map((r) => {
+    const cls = r.status === 'CLEAN' ? 't-clean' : r.status === 'NEEDS_FIX' ? 't-fix' : r.status === 'FIXED' ? 't-fixed' : 't-err';
+    const sel = r.id === selectedId ? ' selected' : '';
+    const zTxt = r.zone && r.zone !== 'Untagged' ? ` Â· ${r.zone.split('Â·')[0].trim()}` : '';
+    return `<div class="row-card${sel}" onclick="focusRecord('${r.id}')">
+      <div class="row-top">
+        <span class="row-name">${r.name}</span>
+        <span class="tag ${cls}">${r.issue.replace(/_/g, ' ')}</span>
+      </div>
+      <div class="row-meta">
+        <span>${r.note}${zTxt}</span>
+        <span>${r.city || r.category}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Zone breakdown card
+  const valid = records.filter((r) => r.lat !== null && r.lng !== null && r.issue !== 'SWAPPED_LAT_LNG' && r.status !== 'ERROR');
+  const zCounts = zones.map((z) => ({
+    name: z.name,
+    color: z.color,
+    count: valid.filter((r) => r.zone === z.name).length
+  }));
+  const untagged = valid.filter((r) => r.zone === 'Untagged' || r.zone === 'Outside Zones').length;
+  document.getElementById('zoneSummary').innerHTML = `
+    <h3><span>Territory Zone Coverage</span><span style="color:#34d399">${valid.length} mappable</span></h3>
+    ${zCounts.map((z) => `<div class="zone-row"><span><i class="dot" style="background:${z.color}"></i>${z.name}</span><strong style="color:#f8fafc">${z.count}</strong></div>`).join('')}
+    <div class="zone-row" style="margin-bottom:0;"><span>Outside / Untagged</span><strong style="color:var(--muted)">${untagged}</strong></div>`;
+
+  renderMap();
+}
+
+function renderMap() {
+  zoneLayer.clearLayers();
+  markerLayer.clearLayers();
+
+  if (document.getElementById('chkZones').checked) {
+    zones.forEach((z) => {
+      L.polygon(z.ring, {
+        color: z.color,
+        weight: 2,
+        dashArray: '6,5',
+        fillColor: z.color,
+        fillOpacity: activeTab === 'territory' ? 0.16 : 0.08
+      }).bindTooltip(z.name, { sticky: true }).addTo(zoneLayer);
+    });
+  }
+
+  records.forEach((r) => {
+    if (r.lat === null || r.lng === null || r.issue === 'SWAPPED_LAT_LNG') return;
+    const col = r.status === 'CLEAN' ? '#10b981' : r.status === 'FIXED' ? '#38bdf8' : r.status === 'NEEDS_FIX' ? '#f59e0b' : '#ef4444';
+    L.marker([r.lat, r.lng], { icon: pinSvg(col) })
+      .bindPopup(`<b>${r.name}</b><br/><span style="color:#94a3b8">${r.category} Â· ${r.zone}</span><br/><code>${r.lat.toFixed(5)}, ${r.lng.toFixed(5)}</code><br/><small>${r.note}</small>`)
+      .on('click', () => { selectedId = r.id; renderAll(); })
+      .addTo(markerLayer);
+  });
+}
+
+function focusRecord(id) {
+  selectedId = id;
+  renderAll();
+  const r = records.find((x) => x.id === id);
+  if (r && r.lat !== null && r.lng !== null && r.issue !== 'SWAPPED_LAT_LNG') {
+    map.flyTo([r.lat, r.lng], 14, { duration: 0.7 });
+  } else {
+    toast(r ? r.note : 'No map coordinates yet');
+  }
+}
+
+function fitVisibleBounds() {
+  const pts = records.filter((r) => r.lat !== null && r.lng !== null && r.issue !== 'SWAPPED_LAT_LNG').map((r) => [r.lat, r.lng]);
+  if (pts.length) map.fitBounds(pts, { padding: [55, 55], maxZoom: 13 });
+}
+
+document.getElementById('fileInput').addEventListener('change', (ev) => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    document.getElementById('pasteBox').value = String(reader.result || '').slice(0, 12000);
+    loadFromPaste();
+  };
+  reader.readAsText(file);
+});
+
+document.getElementById('zoneUpload').addEventListener('change', (ev) => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const obj = JSON.parse(String(reader.result || '{}'));
+      const feats = obj.features || [];
+      const custom = feats.filter((f) => f.geometry?.type === 'Polygon').map((f, i) => ({
+        id: `Z-IMP-${i + 1}`,
+        name: f.properties?.name || `Imported Zone #${i + 1}`,
+        color: '#c084fc',
+        ring: f.geometry.coordinates[0].map((c) => [c[1], c[0]])
+      }));
+      if (custom.length) { zones = custom; runTerritoryTagging(); }
+      else toast('No Polygon features found in GeoJSON.');
+    } catch (e) { toast('Invalid zone GeoJSON'); }
+  };
+  reader.readAsText(file);
+});
+
+window.runAutoFix = runAutoFix;
+window.runTerritoryTagging = runTerritoryTagging;
+window.parseSpatialInput = parseSpatialInput;
+window.buildExportOutput = buildExportOutput;
+window.getAuditCounts = getAuditCounts;
+window.geocodeAddresses = geocodeAddresses;
+
+loadMessySample();
+</script>
+</body>
+</html>
+

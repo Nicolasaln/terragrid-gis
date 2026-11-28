@@ -2,11 +2,12 @@
   <img src="./assets/terragrid-wordmark-dark.png" alt="TerraGrid GIS — Geospatial Web Maps" width="680" />
 </p>
 
-# TerraGrid GIS — Interactive Web Map Showcase
+# TerraGrid GIS — Interactive Web Map Showcase &amp; Data Studio
 
-Live Interactive Showcase: **https://nicolasaln.github.io/terragrid-gis/**
+- **Interactive Map Showcase (Real Estate Parcels &amp; Store Locator):** https://nicolasaln.github.io/terragrid-gis/
+- **TerraGrid Data Studio (CSV/KML/GPX Converter, Coordinate Fixer &amp; Territory Tagger):** https://nicolasaln.github.io/terragrid-gis/converter.html
 
-Interactive Leaflet web mapping showcase featuring:
+Featured capabilities:
 - **Real Estate & Land Parcel Explorer:** Color-coded status (`Available` / `Reserved` / `Sold`), geodesic area (`m²` / `Are` / `Acres`), unit price/m², zoning & budget filters, smooth fly-to camera, and per-parcel GeoJSON export.
 - **Multi-Location Store Locator & Coverage Buffers:** 1 km / 3 km / 5 km radius rings, category filtering, and nearest-branch distance calculator.
-- **Browser GIS Tools:** Spherical geodesic area & distance measurement, drag-and-drop/upload parser for `.geojson`, `.kml`, and `.csv` (`lat`/`lng`), plus WordPress/Webflow `<iframe>` embed snippet generator.
+- **Spatial ETL & Data Studio (`converter.html`):** Browser parser & exporter for `.csv`, `.tsv`, `.geojson`, `.kml`, `.gpx`, `.wkt`; auto-repair for swapped Lat/Lng & DMS strings; ray-casting Point-in-Polygon territory tagging; and free OSM Nominatim geocoding.
