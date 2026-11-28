@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<link rel="icon" href="data:," />
+<link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
+<meta property="og:title" content="TerraGrid GIS — Interactive Web Map Showcase" />
+<meta property="og:description" content="Real Estate Parcel Explorer, Store Locator &amp; Radius Buffers, Geodesic Area Calculator, and KML/GeoJSON/CSV Browser Tools." />
+<meta property="og:image" content="https://nicolasaln.github.io/terragrid-gis/assets/terragrid-wordmark-dark.png" />
 <title>TerraGrid GIS — Interactive Web Map Showcase (Real Estate &amp; Store Locator)</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <style>
@@ -36,14 +39,12 @@
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     padding: 8px 18px; gap: 10px; z-index: 1200;
   }
-  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .logo-badge {
-    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
-    background: linear-gradient(135deg, #0ea5e9, #10b981);
-    display: grid; place-items: center; font-weight: 900; font-size: 14px; color: #020617;
-    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .logo-mark {
+    width: 40px; height: 40px; border-radius: 10px; flex-shrink: 0; display: block;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.30);
   }
-  .brand h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.2px; white-space: nowrap; }
+  .brand h1 { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: 0.2px; white-space: nowrap; }
   .brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
 
   .mode-switch {
@@ -225,9 +226,9 @@
 <div class="app">
   <header>
     <div class="brand">
-      <div class="logo-badge">TG</div>
+      <img class="logo-mark" src="./assets/terragrid-logo.svg" alt="TerraGrid GIS Logo" width="40" height="40" />
       <div>
-        <h1>TerraGrid GIS</h1>
+        <h1>TerraGrid <span style="color:var(--accent)">GIS</span></h1>
         <small>Interactive Web Map Demo · Leaflet + Geodesic Math + KML/GeoJSON/CSV</small>
       </div>
     </div>

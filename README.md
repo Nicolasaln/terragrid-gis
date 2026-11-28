@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./assets/terragrid-wordmark-dark.png" alt="TerraGrid GIS — Geospatial Web Maps" width="680" />
+</p>
+
 # TerraGrid GIS — Interactive Web Map Showcase
 
 Live Interactive Showcase: **https://nicolasaln.github.io/terragrid-gis/**
