@@ -1,0 +1,1005 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<link rel="icon" href="data:," />
+<title>TerraGrid GIS — Interactive Web Map Showcase (Real Estate &amp; Store Locator)</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  .dark-map-tiles { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(85%); }
+  :root {
+    --bg: #0b1120;
+    --panel: rgba(15, 23, 42, 0.94);
+    --card: #111c33;
+    --border: rgba(148, 163, 184, 0.22);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --emerald: #10b981;
+    --amber: #f59e0b;
+    --rose: #ef4444;
+    --indigo: #818cf8;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  .app { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+  /* Top Header */
+  header {
+    min-height: 60px; flex-shrink: 0; background: #0f172a;
+    border-bottom: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    padding: 8px 18px; gap: 10px; z-index: 1200;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .logo-badge {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    background: linear-gradient(135deg, #0ea5e9, #10b981);
+    display: grid; place-items: center; font-weight: 900; font-size: 14px; color: #020617;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.35);
+  }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.2px; white-space: nowrap; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
+
+  .mode-switch {
+    display: flex; background: #020617; border: 1px solid var(--border);
+    border-radius: 10px; padding: 3px; gap: 4px;
+  }
+  .mode-btn {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 7px 14px; border-radius: 7px; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; transition: all .18s ease; white-space: nowrap;
+  }
+  .mode-btn.active {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9); color: #ffffff;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.35);
+  }
+
+  .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .btn {
+    border: 1px solid var(--border); background: #1e293b; color: var(--text);
+    padding: 7px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all .15s; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  @media (max-width: 1120px) {
+    .brand small { display: none; }
+    .btn { padding: 6px 10px; font-size: 11.5px; }
+    .mode-btn { padding: 6px 11px; font-size: 12px; }
+    aside { width: 280px; }
+    .gis-toolbar { width: 230px; }
+    .inspector { width: 280px; }
+  }
+  .btn:hover { border-color: var(--accent); background: #263449; }
+  .btn-primary {
+    background: linear-gradient(135deg, #10b981, #059669); border-color: #34d399; color: #022c22; font-weight: 800;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-amber { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.5); color: #fde68a; }
+
+  /* Workspace Body */
+  .main { display: flex; flex: 1; min-height: 0; position: relative; }
+
+  /* Left Sidebar */
+  aside {
+    width: 356px; flex-shrink: 0; background: var(--panel);
+    border-right: 1px solid var(--border); display: flex; flex-direction: column;
+    overflow: hidden; z-index: 1000;
+  }
+  .side-scroll { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .side-scroll::-webkit-scrollbar { width: 6px; }
+  .side-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 99px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .stat-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 9px 8px; text-align: center;
+  }
+  .stat-val { font-size: 15px; font-weight: 800; color: var(--accent); display: block; }
+  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+
+  .control-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 11px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .control-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.6px; }
+  input[type="text"], select {
+    width: 100%; background: #020617; border: 1px solid var(--border); color: var(--text);
+    border-radius: 8px; padding: 8px 10px; font-size: 12.5px; outline: none;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill {
+    border: 1px solid var(--border); background: #0f172a; color: var(--muted);
+    padding: 5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  .pill.active { background: rgba(56, 189, 248, 0.18); border-color: var(--accent); color: #e0f2fe; }
+  .range-row { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+
+  .list-items { display: flex; flex-direction: column; gap: 8px; }
+  .item-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 11px; padding: 11px;
+    cursor: pointer; transition: all .15s ease;
+  }
+  .item-card:hover, .item-card.selected {
+    border-color: var(--accent); background: #16233f; box-shadow: 0 4px 16px rgba(2, 132, 199, 0.18);
+  }
+  .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
+  .item-name { font-size: 13px; font-weight: 700; color: #f8fafc; }
+  .badge {
+    font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; white-space: nowrap;
+  }
+  .b-avail { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+  .b-res { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+  .b-sold { background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+  .b-cat { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+  .item-meta { font-size: 11.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; }
+  .item-price { font-weight: 800; color: #facc15; }
+
+  /* Map Stage */
+  .map-wrap { flex: 1; position: relative; min-width: 0; }
+  #map { width: 100%; height: 100%; background: #09101f; }
+
+  /* Floating Top-Right GIS Engineering Toolbar */
+  .gis-toolbar {
+    position: absolute; top: 12px; right: 12px; z-index: 950;
+    background: var(--panel); backdrop-filter: blur(10px);
+    border: 1px solid var(--border); border-radius: 13px; padding: 10px;
+    width: 288px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .tb-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tb-btn {
+    flex: 1; min-width: 80px; border: 1px solid var(--border); background: #1e293b; color: #e2e8f0;
+    border-radius: 8px; padding: 6px 8px; font-size: 11px; font-weight: 700; cursor: pointer; text-align: center;
+  }
+  .tb-btn:hover { border-color: var(--accent); }
+  .tb-btn.active { background: rgba(16, 185, 129, 0.22); border-color: #34d399; color: #6ee7b7; }
+  .measure-readout {
+    background: #020617; border: 1px solid rgba(56, 189, 248, 0.35); border-radius: 8px;
+    padding: 8px; font-size: 11.5px; line-height: 1.45; display: none;
+  }
+  .measure-readout.show { display: block; }
+
+  /* Floating Bottom-Right Parcel / Location Inspector */
+  .inspector {
+    position: absolute; bottom: 18px; right: 12px; z-index: 950;
+    width: 316px; background: var(--panel); backdrop-filter: blur(12px);
+    border: 1px solid rgba(56, 189, 248, 0.45); border-radius: 14px; padding: 14px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52); display: none;
+  }
+  .inspector.show { display: block; }
+  .insp-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .insp-head h3 { margin: 0; font-size: 14px; color: #f8fafc; }
+  .close-x { background: transparent; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .insp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0; }
+  .insp-cell { background: #020617; border: 1px solid var(--border); border-radius: 8px; padding: 7px 8px; }
+  .insp-cell small { display: block; font-size: 10px; color: var(--muted); }
+  .insp-cell strong { font-size: 12.5px; color: #f8fafc; }
+
+  /* Floating Legend Bottom-Left on Map */
+  .map-legend {
+    position: absolute; bottom: 18px; left: 12px; z-index: 900;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 8px 12px; font-size: 11px; display: flex; gap: 12px; align-items: center;
+  }
+  .leg-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+
+  /* Dropzone hint & Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.72); z-index: 2000;
+    display: none; place-items: center; padding: 16px;
+  }
+  .modal-backdrop.show { display: grid; }
+  .modal {
+    width: min(560px, 100%); background: #0f172a; border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 16px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+  }
+  .modal h2 { margin: 0 0 8px; font-size: 17px; color: var(--accent); }
+  .modal p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .modal pre {
+    background: #020617; border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; font-size: 11.5px; color: #e2e8f0; overflow-x: auto; margin: 0 0 12px;
+  }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: #10b981; color: #022c22; font-weight: 800; font-size: 12.5px;
+    padding: 9px 18px; border-radius: 999px; z-index: 2500; display: none;
+    box-shadow: 0 8px 24px rgba(16, 185, 129, 0.4);
+  }
+  .toast.show { display: block; }
+
+  .leaflet-popup-content-wrapper { background: #0f172a; color: #f1f5f9; border: 1px solid rgba(56,189,248,.4); border-radius: 10px; }
+  .leaflet-popup-tip { background: #0f172a; }
+  @media (max-width: 900px) {
+    aside { width: 290px; }
+    .gis-toolbar { width: 240px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="logo-badge">TG</div>
+      <div>
+        <h1>TerraGrid GIS</h1>
+        <small>Interactive Web Map Demo · Leaflet + Geodesic Math + KML/GeoJSON/CSV</small>
+      </div>
+    </div>
+
+    <div class="mode-switch">
+      <button id="btnModeEstate" class="mode-btn active" onclick="switchMode('estate')">🏝️ Real Estate Parcels</button>
+      <button id="btnModeStore" class="mode-btn" onclick="switchMode('store')">📍 Store Locator &amp; Buffers</button>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn" onclick="openEmbedModal()">&lt;/&gt; Embed WordPress</button>
+      <button class="btn btn-primary" onclick="openHireModal()">Hire / Custom Map ($50–$300)</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <aside>
+      <div class="side-scroll">
+        <div class="stats-grid" id="statsGrid"></div>
+
+        <div class="control-box" id="filterControls"></div>
+
+        <div class="control-box">
+          <div class="control-title">Client Data Upload (Live Browser Parser)</div>
+          <p style="margin:0;font-size:11px;color:var(--muted)">Load any <b>.geojson</b>, <b>.kml</b>, or <b>.csv</b> (<code>lat</code>, <code>lng</code>) to plot instantly:</p>
+          <input id="fileInput" type="file" accept=".geojson,.json,.kml,.csv" style="font-size:11px;color:var(--muted)" />
+          <div class="tb-row">
+            <button class="tb-btn" onclick="resetDemoData()">↺ Reset Demo</button>
+            <button class="tb-btn" onclick="downloadGeoJSON()">⬇ GeoJSON</button>
+            <button class="tb-btn" onclick="downloadKML()">⬇ KML</button>
+          </div>
+        </div>
+
+        <div class="list-items" id="listContainer"></div>
+      </div>
+    </aside>
+
+    <div class="map-wrap">
+      <div id="map"></div>
+
+      <!-- Top-Right GIS Toolbar -->
+      <div class="gis-toolbar">
+        <div class="control-title">Basemap Layer</div>
+        <select id="basemapSelect" onchange="setBasemap(this.value)">
+          <option value="satellite">🛰️ Esri World Imagery (Satellite)</option>
+          <option value="light">🗺️ Esri Clean Street Map (Light)</option>
+          <option value="topo">⛰️ Esri Topographic &amp; Contours</option>
+          <option value="dark">🌑 Dark Telemetry Mode (Night GIS)</option>
+          <option value="osm">🧭 OpenStreetMap Standard</option>
+        </select>
+
+        <div class="control-title" style="margin-top:2px">Geodesic Measure &amp; Spatial Tools</div>
+        <div class="tb-row">
+          <button id="btnMeasureArea" class="tb-btn" onclick="toggleMeasure('area')">📐 Measure Area</button>
+          <button id="btnMeasureDist" class="tb-btn" onclick="toggleMeasure('dist')">📏 Distance</button>
+          <button class="tb-btn" onclick="clearMeasure()">✕ Clear</button>
+        </div>
+        <div id="measureReadout" class="measure-readout"></div>
+      </div>
+
+      <!-- Bottom-Right Inspector -->
+      <div id="inspector" class="inspector"></div>
+
+      <!-- Bottom-Left Legend -->
+      <div id="mapLegend" class="map-legend"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Embed Modal -->
+<div id="embedModal" class="modal-backdrop">
+  <div class="modal">
+    <h2>&lt;/&gt; Embed Interactive Map Into Any Website</h2>
+    <p>Drop this responsive <code>&lt;iframe&gt;</code> snippet into <b>WordPress, Webflow, Wix, Squarespace, or Shopify</b>. Client deliverables include standalone source code + GeoJSON/KML data.</p>
+    <pre id="embedCode">&lt;iframe
+  src="https://nicolasaln.github.io/terragrid-gis/"
+  width="100%"
+  height="680"
+  style="border:0; border-radius:14px; overflow:hidden;"
+  loading="lazy"
+  title="Interactive GIS Map"&gt;
+&lt;/iframe&gt;</pre>
+    <div class="tb-row">
+      <button class="btn btn-primary" onclick="copyText('embedCode', 'Embed snippet copied!')">Copy Embed Snippet</button>
+      <button class="btn" onclick="closeModals()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Hire Modal -->
+<div id="hireModal" class="modal-backdrop">
+  <div class="modal">
+    <h2>Custom Interactive GIS Web Map Service</h2>
+    <p>Need a map like this tailored to your <b>real estate listings, land parcels, drone orthomosaic, or multi-location retail stores</b>?</p>
+    <div class="insp-grid" style="grid-template-columns:1fr;margin-bottom:14px">
+      <div class="insp-cell"><small>Basic Package — $50 (2 Days)</small><strong>Up to 30 pins/parcels + popups + responsive embed code</strong></div>
+      <div class="insp-cell"><small>Standard Package — $140 (3 Days)</small><strong>Filters + search + parcel polygons + KML/SHP/Excel conversion</strong></div>
+      <div class="insp-cell"><small>Premium Package — $280 (5 Days)</small><strong>Full branded portal + area/buffer tools + WordPress/Webflow install</strong></div>
+    </div>
+    <div class="tb-row">
+      <button class="btn btn-primary" onclick="copyInquiryTemplate()">Copy Project Inquiry Template</button>
+      <button class="btn" onclick="closeModals()">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ---------- DATASETS (100% REALISTIC GEOGRAPHY IN BALI) ----------
+const ESTATE_PARCELS = [
+  {
+    id: 'LOT-A1', name: 'Lot A1 · Cliffside Oceanfront Villa', zone: 'Oceanfront', status: 'Available',
+    priceUsd: 640000, frontageM: 34, tenure: 'Freehold SHM',
+    coords: [[-8.82115, 115.09120], [-8.82095, 115.09172], [-8.82148, 115.09188], [-8.82166, 115.09135]]
+  },
+  {
+    id: 'LOT-A2', name: 'Lot A2 · Sunset Panorama Plot', zone: 'Oceanfront', status: 'Reserved',
+    priceUsd: 590000, frontageM: 31, tenure: 'Freehold SHM',
+    coords: [[-8.82095, 115.09172], [-8.82076, 115.09222], [-8.82130, 115.09238], [-8.82148, 115.09188]]
+  },
+  {
+    id: 'LOT-B1', name: 'Lot B1 · Garden Retreat Parcel', zone: 'Villa Residential', status: 'Available',
+    priceUsd: 245000, frontageM: 22, tenure: 'Leasehold 35yr',
+    coords: [[-8.82028, 115.09145], [-8.82012, 115.09190], [-8.82064, 115.09205], [-8.82078, 115.09160]]
+  },
+  {
+    id: 'LOT-B2', name: 'Lot B2 · Courtyard Corner Plot', zone: 'Villa Residential', status: 'Sold',
+    priceUsd: 265000, frontageM: 24, tenure: 'Freehold SHM',
+    coords: [[-8.82012, 115.09190], [-8.81996, 115.09235], [-8.82048, 115.09250], [-8.82064, 115.09205]]
+  },
+  {
+    id: 'LOT-B3', name: 'Lot B3 · Terraced Limestone Lot', zone: 'Villa Residential', status: 'Available',
+    priceUsd: 215000, frontageM: 20, tenure: 'Leasehold 30yr',
+    coords: [[-8.81996, 115.09235], [-8.81980, 115.09280], [-8.82032, 115.09295], [-8.82048, 115.09250]]
+  },
+  {
+    id: 'LOT-C1', name: 'Lot C1 · Main Boulevard Retail Pad', zone: 'Commercial', status: 'Available',
+    priceUsd: 380000, frontageM: 38, tenure: 'Commercial HGB',
+    coords: [[-8.81935, 115.09180], [-8.81915, 115.09242], [-8.81962, 115.09256], [-8.81982, 115.09194]]
+  },
+  {
+    id: 'LOT-C2', name: 'Lot C2 · Boutique Hospitality Hub', zone: 'Commercial', status: 'Reserved',
+    priceUsd: 495000, frontageM: 42, tenure: 'Commercial HGB',
+    coords: [[-8.81915, 115.09242], [-8.81895, 115.09308], [-8.81945, 115.09322], [-8.81962, 115.09256]]
+  },
+  {
+    id: 'LOT-D1', name: 'Lot D1 · Private Valley Estate', zone: 'Villa Residential', status: 'Available',
+    priceUsd: 310000, frontageM: 28, tenure: 'Freehold SHM',
+    coords: [[-8.82060, 115.09295], [-8.82040, 115.09355], [-8.82096, 115.09370], [-8.82114, 115.09310]]
+  }
+];
+
+const STORE_LOCATIONS = [
+  { id: 'ST-01', name: 'Kopi Nusantara Roastery · Canggu', category: 'Flagship Cafe', lat: -8.6478, lng: 115.1385, address: 'Jl. Pantai Berawa No. 88', rating: '4.9 ★', dailyOrders: 420 },
+  { id: 'ST-02', name: 'Dewata Specialty Roasters · Seminyak', category: 'Flagship Cafe', lat: -8.6865, lng: 115.1580, address: 'Jl. Kayu Aya Oberoi', rating: '4.8 ★', dailyOrders: 365 },
+  { id: 'ST-03', name: 'South Hub Fulfillment Center', category: 'Logistics Hub', lat: -8.7235, lng: 115.1820, address: 'Jl. Bypass Ngurah Rai Kuta', rating: '4.9 ★', dailyOrders: 980 },
+  { id: 'ST-04', name: 'Sanur Harbour Supply Point', category: 'Logistics Hub', lat: -8.6745, lng: 115.2610, address: 'Jl. Hang Tuah Sanur', rating: '4.7 ★', dailyOrders: 510 },
+  { id: 'ST-05', name: 'Jimbaran Bay Wellness Clinic', category: 'Medical Clinic', lat: -8.7895, lng: 115.1665, address: 'Jl. Uluwatu II Jimbaran', rating: '4.9 ★', dailyOrders: 195 },
+  { id: 'ST-06', name: 'Ubud Ridge Co-Working Loft', category: 'Co-Working', lat: -8.5085, lng: 115.2625, address: 'Jl. Raya Sanggingan Ubud', rating: '4.8 ★', dailyOrders: 240 },
+  { id: 'ST-07', name: 'Pererenan Tech Studio Space', category: 'Co-Working', lat: -8.6372, lng: 115.1210, address: 'Jl. Pantai Pererenan', rating: '4.9 ★', dailyOrders: 215 },
+  { id: 'ST-08', name: 'Denpasar Central Clinic Express', category: 'Medical Clinic', lat: -8.6705, lng: 115.2126, address: 'Jl. Puputan Renon', rating: '4.8 ★', dailyOrders: 310 },
+  { id: 'ST-09', name: 'Uluwatu Cliff Kiosk & Lounge', category: 'Flagship Cafe', lat: -8.8142, lng: 115.1112, address: 'Jl. Labuan Sait Pecatu', rating: '4.9 ★', dailyOrders: 290 },
+  { id: 'ST-10', name: 'Nusa Dua Dispatch Depot', category: 'Logistics Hub', lat: -8.7980, lng: 115.2225, address: 'ITDC Corridor Nusa Dua', rating: '4.8 ★', dailyOrders: 615 }
+];
+
+// ---------- GEODESIC MATH ----------
+function geodesicAreaM2(latLngs) {
+  const R = 6378137;
+  if (!latLngs || latLngs.length < 3) return 0;
+  let total = 0;
+  const n = latLngs.length;
+  for (let i = 0; i < n; i++) {
+    const p1 = latLngs[i];
+    const p2 = latLngs[(i + 1) % n];
+    const lon1 = (p1[1] * Math.PI) / 180;
+    const lat1 = (p1[0] * Math.PI) / 180;
+    const lon2 = (p2[1] * Math.PI) / 180;
+    const lat2 = (p2[0] * Math.PI) / 180;
+    total += (lon2 - lon1) * (2 + Math.sin(lat1) + Math.sin(lat2));
+  }
+  return Math.abs((total * R * R) / 2.0);
+}
+
+function haversineMeters(a, b) {
+  const R = 6371000;
+  const dLat = ((b[0] - a[0]) * Math.PI) / 180;
+  const dLon = ((b[1] - a[1]) * Math.PI) / 180;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos((a[0] * Math.PI) / 180) * Math.cos((b[0] * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+
+function polylineMeters(pts) {
+  let d = 0;
+  for (let i = 1; i < pts.length; i++) d += haversineMeters(pts[i - 1], pts[i]);
+  return d;
+}
+
+// ---------- MAP INIT (100% API-KEY-FREE TILES) ----------
+const BASEMAPS = {
+  satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 19
+  }),
+  light: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 19
+  }),
+  topo: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 19
+  }),
+  dark: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri (Dark Telemetry)', maxZoom: 19, className: 'dark-map-tiles'
+  }),
+  osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap', maxZoom: 19
+  })
+};
+
+const map = L.map('map', { zoomControl: true, attributionControl: true }).setView([-8.8203, 115.0923], 18);
+let currentBasemapKey = 'satellite';
+BASEMAPS.satellite.addTo(map);
+
+function setBasemap(key) {
+  if (!BASEMAPS[key] || key === currentBasemapKey) return;
+  map.removeLayer(BASEMAPS[currentBasemapKey]);
+  BASEMAPS[key].addTo(map);
+  currentBasemapKey = key;
+  document.getElementById('basemapSelect').value = key;
+}
+
+// ---------- STATE ----------
+let appMode = 'estate'; // 'estate' | 'store' | 'custom'
+let customGeoJson = null;
+let selectedId = null;
+
+// Estate filters
+let estSearch = '';
+let estStatus = 'All';
+let estZone = 'All';
+let estMaxBudget = 750000;
+
+// Store filters
+let stSearch = '';
+let stCategory = 'All';
+let stBufferKm = 3;
+
+const dataLayer = L.featureGroup().addTo(map);
+const bufferLayer = L.layerGroup().addTo(map);
+const nearestLayer = L.layerGroup().addTo(map);
+const measureLayer = L.layerGroup().addTo(map);
+
+// ---------- COLORS & ICONS ----------
+const STATUS_COLOR = { Available: '#10b981', Reserved: '#f59e0b', Sold: '#ef4444' };
+const CAT_COLOR = {
+  'Flagship Cafe': '#f59e0b',
+  'Logistics Hub': '#0284c7',
+  'Medical Clinic': '#10b981',
+  'Co-Working': '#7c3aed'
+};
+
+function makeMarkerIcon(color) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="40" viewBox="0 0 34 42" style="filter:drop-shadow(0 3px 6px rgba(0,0,0,0.45))">
+    <path d="M17 1C8.2 1 1 8.2 1 17c0 11.4 16 24 16 24s16-12.6 16-24C33 8.2 25.8 1 17 1z" fill="${color}" stroke="#ffffff" stroke-width="2.5"/>
+    <circle cx="17" cy="16" r="6.5" fill="#0f172a"/>
+    <circle cx="17" cy="16" r="3.0" fill="#ffffff"/>
+  </svg>`;
+  return L.divIcon({
+    className: '',
+    html: svg,
+    iconSize: [32, 40],
+    iconAnchor: [16, 39]
+  });
+}
+
+// ---------- RENDER MODES ----------
+function switchMode(mode) {
+  appMode = mode;
+  customGeoJson = null;
+  selectedId = null;
+  nearestLayer.clearLayers();
+  document.getElementById('inspector').classList.remove('show');
+  document.getElementById('btnModeEstate').classList.toggle('active', mode === 'estate');
+  document.getElementById('btnModeStore').classList.toggle('active', mode === 'store');
+
+  if (mode === 'estate') {
+    setBasemap('satellite');
+    renderEstateUI();
+    fitDataBounds();
+  } else {
+    setBasemap('light');
+    renderStoreUI();
+    fitDataBounds();
+  }
+}
+
+function fitDataBounds() {
+  const b = dataLayer.getBounds();
+  if (b.isValid()) map.fitBounds(b, { padding: [55, 55], maxZoom: appMode === 'estate' ? 18 : 13 });
+}
+
+function getFilteredParcels() {
+  return ESTATE_PARCELS.map((p) => {
+    const areaM2 = Math.round(geodesicAreaM2(p.coords));
+    return { ...p, areaM2, pricePerM2: Math.round(p.priceUsd / Math.max(1, areaM2)) };
+  }).filter((p) => {
+    if (estStatus !== 'All' && p.status !== estStatus) return false;
+    if (estZone !== 'All' && p.zone !== estZone) return false;
+    if (p.priceUsd > estMaxBudget) return false;
+    if (estSearch && !p.name.toLowerCase().includes(estSearch.toLowerCase()) && !p.id.toLowerCase().includes(estSearch.toLowerCase())) return false;
+    return true;
+  });
+}
+
+function renderEstateUI() {
+  const parcels = getFilteredParcels();
+  const totalM2 = parcels.reduce((s, p) => s + p.areaM2, 0);
+  const avgPpm = parcels.length ? Math.round(parcels.reduce((s, p) => s + p.pricePerM2, 0) / parcels.length) : 0;
+
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-box"><span class="stat-val">${parcels.length}/${ESTATE_PARCELS.length}</span><span class="stat-lbl">Parcels</span></div>
+    <div class="stat-box"><span class="stat-val">${totalM2.toLocaleString()} m²</span><span class="stat-lbl">Total Area</span></div>
+    <div class="stat-box"><span class="stat-val">$${avgPpm}</span><span class="stat-lbl">Avg $/m²</span></div>
+  `;
+
+  document.getElementById('filterControls').innerHTML = `
+    <div class="control-title">Real Estate Parcel Filters (Uluwatu Bali)</div>
+    <input type="text" id="estSearchInp" placeholder="Search parcel name or LOT-ID..." value="${estSearch}" />
+    <div class="pill-row">
+      ${['All', 'Available', 'Reserved', 'Sold'].map((s) => `<button class="pill ${estStatus === s ? 'active' : ''}" onclick="estStatus='${s}';renderEstateUI()">${s}</button>`).join('')}
+    </div>
+    <select id="estZoneSel" onchange="estZone=this.value;renderEstateUI()">
+      ${['All', 'Oceanfront', 'Villa Residential', 'Commercial'].map((z) => `<option value="${z}" ${estZone === z ? 'selected' : ''}>Zone: ${z}</option>`).join('')}
+    </select>
+    <div>
+      <div class="range-row"><span>Max Budget</span><strong>$${(estMaxBudget / 1000).toFixed(0)}k USD</strong></div>
+      <input type="range" min="200000" max="750000" step="15000" value="${estMaxBudget}" oninput="estMaxBudget=Number(this.value);renderEstateUI()" />
+    </div>
+  `;
+  document.getElementById('estSearchInp').oninput = (e) => { estSearch = e.target.value; renderEstateUI(); };
+
+  dataLayer.clearLayers();
+  bufferLayer.clearLayers();
+
+  const listEl = document.getElementById('listContainer');
+  listEl.innerHTML = parcels.map((p) => {
+    const bCls = p.status === 'Available' ? 'b-avail' : (p.status === 'Reserved' ? 'b-res' : 'b-sold');
+    return `<div class="item-card ${selectedId === p.id ? 'selected' : ''}" onclick="selectParcel('${p.id}')">
+      <div class="item-top"><span class="item-name">${p.name}</span><span class="badge ${bCls}">${p.status}</span></div>
+      <div class="item-meta"><span>${p.areaM2} m² · ${(p.areaM2 / 100).toFixed(2)} Are · ${p.zone}</span><span class="item-price">$${(p.priceUsd / 1000).toFixed(0)}k</span></div>
+    </div>`;
+  }).join('') || '<div class="item-card">No parcels match current filter.</div>';
+
+  parcels.forEach((p) => {
+    const col = STATUS_COLOR[p.status] || '#38bdf8';
+    const isSel = selectedId === p.id;
+    const poly = L.polygon(p.coords, {
+      color: isSel ? '#ffffff' : col,
+      weight: isSel ? 3.5 : 2.2,
+      fillColor: col,
+      fillOpacity: isSel ? 0.48 : 0.28
+    }).addTo(dataLayer);
+    poly.bindTooltip(`<b>${p.id}</b> · $${(p.priceUsd / 1000).toFixed(0)}k (${p.areaM2} m²)`, { direction: 'center', sticky: true });
+    poly.on('click', () => selectParcel(p.id));
+  });
+
+  document.getElementById('mapLegend').innerHTML = `
+    <span><i class="leg-dot" style="background:#10b981"></i>Available</span>
+    <span><i class="leg-dot" style="background:#f59e0b"></i>Reserved</span>
+    <span><i class="leg-dot" style="background:#ef4444"></i>Sold</span>
+  `;
+}
+
+function selectParcel(id) {
+  const parcels = getFilteredParcels();
+  const p = parcels.find((x) => x.id === id);
+  if (!p) return;
+  selectedId = id;
+  renderEstateUI();
+  const polyBounds = L.latLngBounds(p.coords);
+  map.flyToBounds(polyBounds, { padding: [90, 90], maxZoom: 19, duration: 0.6 });
+
+  const acres = (p.areaM2 * 0.000247105).toFixed(3);
+  const are = (p.areaM2 / 100).toFixed(2);
+  const bCls = p.status === 'Available' ? 'b-avail' : (p.status === 'Reserved' ? 'b-res' : 'b-sold');
+  const insp = document.getElementById('inspector');
+  insp.classList.add('show');
+  insp.innerHTML = `
+    <div class="insp-head">
+      <h3>${p.name}</h3>
+      <button class="close-x" onclick="document.getElementById('inspector').classList.remove('show')">×</button>
+    </div>
+    <span class="badge ${bCls}">${p.status} · ${p.tenure}</span>
+    <div class="insp-grid">
+      <div class="insp-cell"><small>Listing Price</small><strong style="color:#facc15">$${p.priceUsd.toLocaleString()}</strong></div>
+      <div class="insp-cell"><small>Geodesic Area</small><strong>${p.areaM2.toLocaleString()} m²</strong></div>
+      <div class="insp-cell"><small>Bali Are / Acres</small><strong>${are} Are · ${acres} ac</strong></div>
+      <div class="insp-cell"><small>Unit Rate / Frontage</small><strong>$${p.pricePerM2}/m² · ${p.frontageM}m</strong></div>
+    </div>
+    <div class="tb-row">
+      <button class="tb-btn active" onclick="downloadSingleParcel('${p.id}')">⬇ Export Parcel GeoJSON</button>
+    </div>
+  `;
+}
+
+function getFilteredStores() {
+  return STORE_LOCATIONS.filter((s) => {
+    if (stCategory !== 'All' && s.category !== stCategory) return false;
+    if (stSearch && !s.name.toLowerCase().includes(stSearch.toLowerCase()) && !s.address.toLowerCase().includes(stSearch.toLowerCase())) return false;
+    return true;
+  });
+}
+
+function renderStoreUI() {
+  const stores = getFilteredStores();
+  const totalOrd = stores.reduce((s, x) => s + x.dailyOrders, 0);
+
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-box"><span class="stat-val">${stores.length}/${STORE_LOCATIONS.length}</span><span class="stat-lbl">Locations</span></div>
+    <div class="stat-box"><span class="stat-val">${stBufferKm ? stBufferKm + ' km' : 'Off'}</span><span class="stat-lbl">Buffer Zone</span></div>
+    <div class="stat-box"><span class="stat-val">${totalOrd.toLocaleString()}</span><span class="stat-lbl">Daily Visits</span></div>
+  `;
+
+  document.getElementById('filterControls').innerHTML = `
+    <div class="control-title">Business Locator &amp; Radius Coverage (Bali)</div>
+    <input type="text" id="stSearchInp" placeholder="Search branch, street, hub..." value="${stSearch}" />
+    <div class="pill-row">
+      ${['All', 'Flagship Cafe', 'Logistics Hub', 'Medical Clinic', 'Co-Working'].map((c) => `<button class="pill ${stCategory === c ? 'active' : ''}" onclick="stCategory='${c}';renderStoreUI()">${c}</button>`).join('')}
+    </div>
+    <div class="control-title" style="margin-top:2px">Coverage Buffer Rings</div>
+    <div class="pill-row">
+      ${[0, 1, 3, 5].map((km) => `<button class="pill ${stBufferKm === km ? 'active' : ''}" onclick="stBufferKm=${km};renderStoreUI()">${km === 0 ? 'No Buffer' : km + ' km Radius'}</button>`).join('')}
+    </div>
+    <p style="margin:0;font-size:11px;color:#7dd3fc">💡 Tip: Click anywhere on the map to find the <b>Nearest Branch &amp; Exact Distance</b>.</p>
+  `;
+  document.getElementById('stSearchInp').oninput = (e) => { stSearch = e.target.value; renderStoreUI(); };
+
+  dataLayer.clearLayers();
+  bufferLayer.clearLayers();
+
+  document.getElementById('listContainer').innerHTML = stores.map((s) => `
+    <div class="item-card ${selectedId === s.id ? 'selected' : ''}" onclick="selectStore('${s.id}')">
+      <div class="item-top"><span class="item-name">${s.name}</span><span class="badge b-cat">${s.category}</span></div>
+      <div class="item-meta"><span>${s.address}</span><span class="item-price">${s.rating}</span></div>
+    </div>
+  `).join('');
+
+  stores.forEach((s) => {
+    const col = CAT_COLOR[s.category] || '#38bdf8';
+    const m = L.marker([s.lat, s.lng], { icon: makeMarkerIcon(col) }).addTo(dataLayer);
+    m.bindTooltip(`<b>${s.name}</b><br/>${s.address} · ${s.rating}`, { direction: 'top', offset: [0, -34] });
+    m.on('click', () => selectStore(s.id));
+
+    if (stBufferKm > 0) {
+      L.circle([s.lat, s.lng], {
+        radius: stBufferKm * 1000,
+        color: col, weight: 2.2, dashArray: '6,5',
+        fillColor: col, fillOpacity: 0.16, interactive: false
+      }).addTo(bufferLayer);
+    }
+  });
+
+  document.getElementById('mapLegend').innerHTML = Object.entries(CAT_COLOR).map(([k, c]) => `<span><i class="leg-dot" style="background:${c}"></i>${k}</span>`).join('');
+}
+
+function selectStore(id) {
+  const s = STORE_LOCATIONS.find((x) => x.id === id);
+  if (!s) return;
+  selectedId = id;
+  renderStoreUI();
+  map.flyTo([s.lat, s.lng], 14, { duration: 0.6 });
+  const insp = document.getElementById('inspector');
+  insp.classList.add('show');
+  insp.innerHTML = `
+    <div class="insp-head">
+      <h3>${s.name}</h3>
+      <button class="close-x" onclick="document.getElementById('inspector').classList.remove('show')">×</button>
+    </div>
+    <span class="badge b-cat">${s.category}</span>
+    <div class="insp-grid">
+      <div class="insp-cell"><small>Street Address</small><strong>${s.address}</strong></div>
+      <div class="insp-cell"><small>Customer Rating</small><strong style="color:#facc15">${s.rating}</strong></div>
+      <div class="insp-cell"><small>Daily Throughput</small><strong>${s.dailyOrders} / day</strong></div>
+      <div class="insp-cell"><small>Buffer Radius</small><strong>${stBufferKm || 0} km zone</strong></div>
+    </div>
+    <div style="font-size:11px;color:var(--muted)">GPS: ${s.lat.toFixed(5)}, ${s.lng.toFixed(5)}</div>
+  `;
+}
+
+// ---------- GEODESIC MEASURE & NEAREST LOCATION ON MAP CLICK ----------
+let measureMode = null; // null | 'area' | 'dist'
+let measurePts = [];
+
+function toggleMeasure(kind) {
+  measureMode = measureMode === kind ? null : kind;
+  measurePts = [];
+  document.getElementById('btnMeasureArea').classList.toggle('active', measureMode === 'area');
+  document.getElementById('btnMeasureDist').classList.toggle('active', measureMode === 'dist');
+  map.getContainer().style.cursor = measureMode ? 'crosshair' : '';
+  redrawMeasure();
+}
+
+function clearMeasure() {
+  measureMode = null;
+  measurePts = [];
+  nearestLayer.clearLayers();
+  document.getElementById('btnMeasureArea').classList.remove('active');
+  document.getElementById('btnMeasureDist').classList.remove('active');
+  map.getContainer().style.cursor = '';
+  redrawMeasure();
+}
+
+function redrawMeasure() {
+  measureLayer.clearLayers();
+  const box = document.getElementById('measureReadout');
+  if (!measureMode) { box.classList.remove('show'); return; }
+  box.classList.add('show');
+  if (measurePts.length === 0) {
+    box.innerHTML = measureMode === 'area'
+      ? 'Click 3+ corners on map to compute exact geodesic <b>Area (m² / Ha / Acres)</b>.'
+      : 'Click 2+ points on map to compute exact <b>Distance (m / km)</b>.';
+    return;
+  }
+  measurePts.forEach((pt) => L.circleMarker(pt, { radius: 5, color: '#facc15', fillColor: '#0f172a', fillOpacity: 1, weight: 2.5 }).addTo(measureLayer));
+  if (measureMode === 'dist') {
+    if (measurePts.length >= 2) {
+      L.polyline(measurePts, { color: '#38bdf8', weight: 3.5 }).addTo(measureLayer);
+      const m = polylineMeters(measurePts);
+      box.innerHTML = `<b>Distance:</b> ${m >= 1000 ? (m / 1000).toFixed(3) + ' km' : Math.round(m) + ' m'} (${measurePts.length} pts)`;
+    } else {
+      box.innerHTML = '1 point placed — click next point to measure distance.';
+    }
+  } else {
+    if (measurePts.length >= 3) {
+      L.polygon(measurePts, { color: '#10b981', weight: 3, fillColor: '#10b981', fillOpacity: 0.25 }).addTo(measureLayer);
+      const m2 = geodesicAreaM2(measurePts);
+      const ha = (m2 / 10000).toFixed(4);
+      const ac = (m2 * 0.000247105).toFixed(3);
+      box.innerHTML = `<b>Area:</b> ${Math.round(m2).toLocaleString()} m² · <b>${ha} Ha</b> · ${ac} Acres`;
+    } else {
+      if (measurePts.length === 2) L.polyline(measurePts, { color: '#10b981', weight: 2.5, dashArray: '4,4' }).addTo(measureLayer);
+      box.innerHTML = `${measurePts.length} corners placed — click ${3 - measurePts.length} more to measure area.`;
+    }
+  }
+}
+
+map.on('click', (e) => {
+  if (measureMode) {
+    measurePts.push([e.latlng.lat, e.latlng.lng]);
+    redrawMeasure();
+    return;
+  }
+  if (appMode === 'store') {
+    const stores = getFilteredStores();
+    if (!stores.length) return;
+    let best = null, bestD = Infinity;
+    for (const s of stores) {
+      const d = haversineMeters([e.latlng.lat, e.latlng.lng], [s.lat, s.lng]);
+      if (d < bestD) { bestD = d; best = s; }
+    }
+    if (best) {
+      nearestLayer.clearLayers();
+      L.circleMarker(e.latlng, { radius: 6, color: '#facc15', fillColor: '#facc15', fillOpacity: 0.9 }).addTo(nearestLayer);
+      L.polyline([[e.latlng.lat, e.latlng.lng], [best.lat, best.lng]], { color: '#facc15', weight: 2.5, dashArray: '6,6' }).addTo(nearestLayer)
+        .bindPopup(`<b>Nearest Branch:</b> ${best.name}<br/><b>Straight Distance:</b> ${(bestD / 1000).toFixed(2)} km`).openPopup();
+    }
+  }
+});
+
+// ---------- CLIENT KML / GEOJSON / CSV LIVE IMPORTER & EXPORTER ----------
+function splitCsvLine(line) {
+  const res = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') inQ = !inQ;
+    else if (ch === ',' && !inQ) { res.push(cur.trim()); cur = ''; }
+    else cur += ch;
+  }
+  res.push(cur.trim());
+  return res;
+}
+
+window.parseSpatialText = function(text, filename) {
+  const lower = (filename || '').toLowerCase();
+  if (lower.endsWith('.geojson') || lower.endsWith('.json') || text.trim().startsWith('{')) {
+    const gj = JSON.parse(text);
+    if (gj.type === 'FeatureCollection') return gj;
+    if (gj.type === 'Feature') return { type: 'FeatureCollection', features: [gj] };
+    throw new Error('JSON must be GeoJSON Feature or FeatureCollection');
+  }
+  if (lower.endsWith('.kml') || text.includes('<kml')) {
+    const doc = new DOMParser().parseFromString(text, 'text/xml');
+    const pms = Array.from(doc.getElementsByTagName('Placemark'));
+    const features = [];
+    for (const pm of pms) {
+      const name = pm.getElementsByTagName('name')[0]?.textContent?.trim() || 'KML Feature';
+      const coordNode = pm.getElementsByTagName('coordinates')[0];
+      if (!coordNode) continue;
+      const pts = coordNode.textContent.trim().split(/\s+/).map((tok) => {
+        const [lng, lat] = tok.split(',').map(Number);
+        return [lng, lat];
+      }).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+      if (!pts.length) continue;
+      const isPoly = pm.getElementsByTagName('Polygon').length > 0;
+      const isLine = pm.getElementsByTagName('LineString').length > 0;
+      const geometry = isPoly ? { type: 'Polygon', coordinates: [pts] }
+        : (isLine ? { type: 'LineString', coordinates: pts } : { type: 'Point', coordinates: pts[0] });
+      features.push({ type: 'Feature', properties: { name }, geometry });
+    }
+    return { type: 'FeatureCollection', features };
+  }
+  // CSV parser: detect lat/lng headers
+  const lines = text.trim().split(/\r?\n/).filter(Boolean);
+  if (lines.length < 2) throw new Error('CSV must have header + at least 1 row');
+  const headers = splitCsvLine(lines[0]).map((h) => h.toLowerCase());
+  const latIdx = headers.findIndex((h) => ['lat', 'latitude', 'y'].includes(h));
+  const lngIdx = headers.findIndex((h) => ['lng', 'lon', 'long', 'longitude', 'x'].includes(h));
+  if (latIdx < 0 || lngIdx < 0) throw new Error('CSV requires lat & lng columns');
+  const features = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = splitCsvLine(lines[i]);
+    const lat = parseFloat(cols[latIdx]);
+    const lng = parseFloat(cols[lngIdx]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    const props = {};
+    headers.forEach((h, idx) => { props[h] = cols[idx] || ''; });
+    features.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [lng, lat] } });
+  }
+  return { type: 'FeatureCollection', features };
+};
+
+window.loadCustomGeoJSON = function(gj, label) {
+  customGeoJson = gj;
+  appMode = 'custom';
+  dataLayer.clearLayers();
+  bufferLayer.clearLayers();
+  nearestLayer.clearLayers();
+
+  const geo = L.geoJSON(gj, {
+    style: () => ({ color: '#38bdf8', weight: 2.5, fillColor: '#0ea5e9', fillOpacity: 0.3 }),
+    pointToLayer: (feat, latlng) => L.circleMarker(latlng, { radius: 8, color: '#020617', weight: 2, fillColor: '#facc15', fillOpacity: 0.95 }),
+    onEachFeature: (feat, layer) => {
+      const title = feat.properties?.name || feat.properties?.title || 'Uploaded Feature';
+      const rows = Object.entries(feat.properties || {}).slice(0, 6).map(([k, v]) => `<div><b>${k}:</b> ${v}</div>`).join('');
+      layer.bindPopup(`<b>${title}</b><br/>${rows}`);
+    }
+  }).addTo(dataLayer);
+
+  if (geo.getBounds().isValid()) map.fitBounds(geo.getBounds(), { padding: [55, 55] });
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-box"><span class="stat-val">${gj.features.length}</span><span class="stat-lbl">Features</span></div>
+    <div class="stat-box"><span class="stat-val">Custom</span><span class="stat-lbl">Dataset</span></div>
+    <div class="stat-box"><span class="stat-val">Live</span><span class="stat-lbl">Parsed</span></div>
+  `;
+  document.getElementById('listContainer').innerHTML = gj.features.slice(0, 40).map((f, i) => `
+    <div class="item-card"><div class="item-top"><span class="item-name">${f.properties?.name || f.properties?.title || 'Feature #' + (i + 1)}</span><span class="badge b-cat">${f.geometry?.type}</span></div></div>
+  `).join('');
+  showToast(`Loaded ${gj.features.length} spatial features from ${label}`);
+};
+
+document.getElementById('fileInput').addEventListener('change', (ev) => {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const gj = window.parseSpatialText(String(reader.result || ''), file.name);
+      window.loadCustomGeoJSON(gj, file.name);
+    } catch (err) {
+      alert('Spatial parse error: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+});
+
+window.buildCurrentGeoJSON = function() {
+  if (appMode === 'custom' && customGeoJson) return customGeoJson;
+  if (appMode === 'estate') {
+    return {
+      type: 'FeatureCollection',
+      features: getFilteredParcels().map((p) => ({
+        type: 'Feature',
+        properties: { id: p.id, name: p.name, status: p.status, zone: p.zone, priceUsd: p.priceUsd, areaM2: p.areaM2 },
+        geometry: { type: 'Polygon', coordinates: [[...p.coords.map(([la, ln]) => [ln, la]), [p.coords[0][1], p.coords[0][0]]]] }
+      }))
+    };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: getFilteredStores().map((s) => ({
+      type: 'Feature',
+      properties: { id: s.id, name: s.name, category: s.category, address: s.address, rating: s.rating, dailyOrders: s.dailyOrders },
+      geometry: { type: 'Point', coordinates: [s.lng, s.lat] }
+    }))
+  };
+};
+
+window.buildCurrentKML = function() {
+  const gj = window.buildCurrentGeoJSON();
+  const pms = gj.features.map((f) => {
+    const nm = (f.properties?.name || f.properties?.id || 'Feature').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const g = f.geometry;
+    let gXml = '';
+    if (g.type === 'Point') {
+      gXml = `<Point><coordinates>${g.coordinates[0]},${g.coordinates[1]},0</coordinates></Point>`;
+    } else if (g.type === 'Polygon') {
+      const ring = g.coordinates[0].map(([ln, la]) => `${ln},${la},0`).join(' ');
+      gXml = `<Polygon><outerBoundaryIs><LinearRing><coordinates>${ring}</coordinates></LinearRing></outerBoundaryIs></Polygon>`;
+    } else if (g.type === 'LineString') {
+      const pts = g.coordinates.map(([ln, la]) => `${ln},${la},0`).join(' ');
+      gXml = `<LineString><coordinates>${pts}</coordinates></LineString>`;
+    }
+    return `<Placemark><name>${nm}</name>${gXml}</Placemark>`;
+  }).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>TerraGrid GIS Export</name>\n${pms}\n</Document></kml>`;
+};
+
+function triggerDownload(filename, mime, content) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+function downloadGeoJSON() {
+  triggerDownload(`terragrid_gis_${appMode}.geojson`, 'application/geo+json', JSON.stringify(window.buildCurrentGeoJSON(), null, 2));
+  showToast('Exported GeoJSON successfully!');
+}
+function downloadKML() {
+  triggerDownload(`terragrid_gis_${appMode}.kml`, 'application/vnd.google-earth.kml+xml', window.buildCurrentKML());
+  showToast('Exported Google Earth KML!');
+}
+function downloadSingleParcel(id) {
+  const p = getFilteredParcels().find((x) => x.id === id);
+  if (!p) return;
+  const fc = {
+    type: 'FeatureCollection',
+    features: [{ type: 'Feature', properties: { id: p.id, name: p.name, areaM2: p.areaM2, priceUsd: p.priceUsd }, geometry: { type: 'Polygon', coordinates: [[...p.coords.map(([la, ln]) => [ln, la]), [p.coords[0][1], p.coords[0][0]]]] } }]
+  };
+  triggerDownload(`${p.id.toLowerCase()}.geojson`, 'application/geo+json', JSON.stringify(fc, null, 2));
+  showToast(`Downloaded ${p.id}.geojson`);
+}
+function resetDemoData() { switchMode(appMode === 'store' ? 'store' : 'estate'); }
+
+// ---------- MODALS & TOAST ----------
+function openEmbedModal() { document.getElementById('embedModal').classList.add('show'); }
+function openHireModal() { document.getElementById('hireModal').classList.add('show'); }
+function closeModals() {
+  document.getElementById('embedModal').classList.remove('show');
+  document.getElementById('hireModal').classList.remove('show');
+}
+function copyText(id, msg) {
+  navigator.clipboard.writeText(document.getElementById(id).textContent);
+  showToast(msg);
+}
+function copyInquiryTemplate() {
+  const msg = 'Hi Nicolas (TerraGrid GIS), I need a custom interactive GIS web map. Project type: [Real Estate Parcels / Store Locator / KML-SHP-CSV Map]. Target website: [WordPress / Webflow / Custom]. Number of locations/parcels: [...].';
+  navigator.clipboard.writeText(msg);
+  showToast('Inquiry template copied! Send via Fiverr / Contra / Email.');
+}
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2400);
+}
+
+// Start in Real Estate mode
+renderEstateUI();
+fitDataBounds();
+</script>
+</body>
+</html>
